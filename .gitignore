@@ -228,3 +228,5 @@ __marimo__/
 data/.DS_Store
 
 .DS_Store
+
+data/castline_data/simplify_coastline.py
