@@ -230,3 +230,5 @@ data/.DS_Store
 .DS_Store
 
 data/coastline_data/simplify_coastline.py
+
+web/config.js
