@@ -1,0 +1,29 @@
+[project]
+name = "btbmapbox"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "MikhailVystrchil",email = "Ratven@yandex.ru"}
+]
+requires-python = ">=3.12, <3.13"
+dependencies = [
+    "fastapi (>=0.168.0,<0.169.0)",
+    "uvicorn[standard] (>=0.56.0,<0.57.0)",
+    "sqlalchemy (>=2.1.10,<3.0.0)",
+    "geoalchemy2 (>=0.21.0,<0.22.0)",
+    "shapely (>=2.2.0,<3.0.0)",
+    "pydantic (>=2.14.4,<3.0.0)",
+    "psycopg (>=3.3.10,<4.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)",
+    "ruff (>=0.17.7,<0.18.0)",
+    "httpx (>=0.29.0,<0.30.0)"
+]
