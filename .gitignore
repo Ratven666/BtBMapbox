@@ -229,4 +229,4 @@ data/.DS_Store
 
 .DS_Store
 
-data/castline_data/simplify_coastline.py
+data/coastline_data/simplify_coastline.py

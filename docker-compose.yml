@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgis/postgis:17-3.7
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  loader:
+    build:
+      context: .
+      dockerfile: db/Dockerfile.loader
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      FORCE_RELOAD: ${FORCE_RELOAD:-0}
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./db:/app/db:ro
+      - ./data:/app/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      python scripts/load_data.py
+      data/wave_data/waves_normal_crop.geojson
+      data/coastline_data/coastline_crop.geojson
+    restart: "no"
+
+volumes:
+  pgdata:
