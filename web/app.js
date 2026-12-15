@@ -481,3 +481,44 @@ map.on("draw.create", (e) => {
 });
 map.on("draw.update", updateStats);
 map.on("draw.delete", updateStats);
+
+// Экспорт точек выбранной области
+const exportBox = $("#export");
+const syncExport = () => { exportBox.hidden = draw.getAll().features.length === 0; };
+map.on("draw.create", syncExport);
+map.on("draw.update", syncExport);
+map.on("draw.delete", syncExport);
+
+async function exportArea(format, button) {
+  const feature = draw.getAll().features[0];
+  if (!feature) return;
+  button.disabled = true;
+  try {
+    const res = await fetch(`${API}/export?format=${format}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ geometry: feature.geometry }),
+    });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      throw new Error(`${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `wave_points.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    showError(`Экспорт не удался: ${e.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+exportBox.querySelectorAll("button").forEach((b) =>
+  b.addEventListener("click", () => exportArea(b.dataset.format, b))
+);

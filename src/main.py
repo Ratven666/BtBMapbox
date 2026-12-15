@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 
 from src.config import get_settings
 from src.db import query_one
-from src.routers import coastline, points, stats
+from src.routers import coastline, points, stats, export
 
 settings = get_settings()
 
@@ -29,6 +29,7 @@ async def revalidate_static(request, call_next):
 app.include_router(points.router)
 app.include_router(coastline.router)
 app.include_router(stats.router)
+app.include_router(export.router)
 
 
 @app.get("/health", tags=["service"])

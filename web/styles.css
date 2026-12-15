@@ -47,3 +47,11 @@ label { display: block; margin: 3px 0; cursor: pointer; }
 .bar-track { height: 10px; background: #f0f0f0; border-radius: 5px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .35); box-sizing: border-box; }
 .bar-value { text-align: right; font-variant-numeric: tabular-nums; color: #444; }
+
+.export-buttons { display: flex; gap: 8px; }
+.export-buttons button {
+  flex: 1; padding: 6px 0; border: 1px solid #bbb; border-radius: 6px;
+  background: #f7f7f7; cursor: pointer; font: inherit;
+}
+.export-buttons button:hover { background: #eee; }
+.export-buttons button:disabled { opacity: .5; cursor: wait; }
