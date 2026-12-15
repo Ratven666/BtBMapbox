@@ -19,9 +19,13 @@ const CLUSTER_LABELS = {
 };
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
 
+// Шкала значений по корню из CWEF; узлы используются и на карте, и в гистограмме
+const VALUE_STOPS = [
+  [0, "#ffffcc"], [30, "#fed976"], [50, "#fd8d3c"], [80, "#e31a1c"], [122, "#800026"],
+];
 const VALUE_COLOR_EXPR = [
   "interpolate", ["linear"], ["sqrt", ["max", ["get", "value"], 0]],
-  0, "#ffffcc", 30, "#fed976", 50, "#fd8d3c", 80, "#e31a1c", 122, "#800026",
+  ...VALUE_STOPS.flat(),
 ];
 const CLUSTER_COLOR_EXPR = [
   "match", ["get", "cluster"],
@@ -258,6 +262,62 @@ map.on("click", "coastline", (e) => {
 map.on("mouseenter", "coastline", () => (map.getCanvas().style.cursor = "pointer"));
 map.on("mouseleave", "coastline", () => (map.getCanvas().style.cursor = ""));
 
+// Диаграммы статистики
+const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+function valueColorAtSqrt(s) {
+  const st = VALUE_STOPS;
+  if (s <= st[0][0]) return st[0][1];
+  for (let i = 1; i < st.length; i++) {
+    if (s <= st[i][0]) {
+      const [s0, c0] = st[i - 1];
+      const [s1, c1] = st[i];
+      const t = (s - s0) / (s1 - s0);
+      const a = hex2rgb(c0);
+      const b = hex2rgb(c1);
+      return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(",")})`;
+    }
+  }
+  return st[st.length - 1][1];
+}
+
+function histogramSvg(bins) {
+  const W = 260, H = 96, top = 12, bottom = 18;
+  const plotH = H - top - bottom;
+  const bw = W / bins.length;
+  const max = Math.max(...bins.map((b) => b.count), 1);
+
+  const bars = bins.map((b, i) => {
+    const h = b.count > 0 ? Math.max((b.count / max) * plotH, 1) : 0;
+    const x = i * bw + 0.5;
+    const y = top + plotH - h;
+    const range = b.upper === null ? `≥ ${fmt(b.lower)}` : `${fmt(b.lower)}–${fmt(b.upper)}`;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${valueColorAtSqrt(i * 10 + 5)}" stroke="#1f1f1f" stroke-width="0.4"><title>CWEF ${range}: ${fmt(b.count)} точек</title></rect>`;
+  }).join("");
+
+  const ticks = [[0, "0"], [5, "2 500"], [10, "10 000"]].map(([i, label]) =>
+    `<text x="${(i * bw).toFixed(1)}" y="${H - 5}" text-anchor="${i === 0 ? "start" : "middle"}">${label}</text>`
+  ).join("");
+
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Распределение CWEF">
+    <text x="0" y="9">макс. ${fmt(max)} точек в столбце</text>
+    <line class="axis-line" x1="0" x2="${W}" y1="${top + plotH}" y2="${top + plotH}"></line>
+    ${bars}${ticks}
+  </svg>`;
+}
+
+function lisaBarsHtml(clusters, total) {
+  return Object.keys(CLUSTER_COLORS).map((k) => {
+    const n = clusters[k] ?? 0;
+    const pct = total ? (n / total) * 100 : 0;
+    return `<div class="bar-row${n ? "" : " zero"}" title="${CLUSTER_LABELS[k] || k}">
+      <span class="bar-label">${k}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${CLUSTER_COLORS[k]}"></div></div>
+      <span class="bar-value">${fmt(n)} · ${fmt(pct, 0)}%</span>
+    </div>`;
+  }).join("");
+}
+
 // Событие 3: рисование полигона мышью — POST /stats
 function renderStats(s) {
   const rows = [
@@ -267,15 +327,22 @@ function renderStats(s) {
     ["Медиана CWEF", fmt(s.median, 1)],
     ["Минимум CWEF", fmt(s.min)],
     ["Максимум CWEF", fmt(s.max)],
-    ...Object.entries(s.clusters).map(([k, v]) => [`Кластер ${clusterLabel(k)}`, fmt(v)]),
   ];
   $("#stats tbody").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
   $("#stats").hidden = false;
   $("#stats-hint").hidden = true;
+
+  const hasPoints = s.count > 0;
+  $("#charts").hidden = !hasPoints;
+  if (hasPoints) {
+    $("#hist").innerHTML = histogramSvg(s.histogram);
+    $("#lisa").innerHTML = lisaBarsHtml(s.clusters, s.count);
+  }
 }
 
 function clearStats() {
   $("#stats").hidden = true;
+  $("#charts").hidden = true;
   $("#stats-hint").hidden = false;
 }
 

@@ -33,3 +33,17 @@ label { display: block; margin: 3px 0; cursor: pointer; }
 
 .hover-popup { pointer-events: none; }
 .hover-popup .mapboxgl-popup-content { padding: 8px 10px; font-size: 12px; }
+
+.chart-title { font-size: 12px; font-weight: 600; margin: 14px 0 4px; color: #333; }
+.chart-title .muted { font-weight: 400; }
+
+#hist svg { width: 100%; height: auto; display: block; }
+#hist text { font-size: 9px; fill: #666; }
+#hist .axis-line { stroke: #bbb; stroke-width: 1; }
+
+.bar-row { display: grid; grid-template-columns: 24px 1fr 78px; align-items: center; gap: 6px; margin: 3px 0; font-size: 12px; }
+.bar-row.zero { opacity: .45; }
+.bar-label { font-weight: 600; }
+.bar-track { height: 10px; background: #f0f0f0; border-radius: 5px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .35); box-sizing: border-box; }
+.bar-value { text-align: right; font-variant-numeric: tabular-nums; color: #444; }

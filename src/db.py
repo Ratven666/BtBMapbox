@@ -15,3 +15,8 @@ def query_one(sql: str, params: dict[str, Any] | None = None) -> dict[str, Any] 
     with get_engine().connect() as conn:
         row = conn.execute(text(sql), params or {}).mappings().first()
         return dict(row) if row else None
+
+
+def query_all(sql: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    with get_engine().connect() as conn:
+        return [dict(r) for r in conn.execute(text(sql), params or {}).mappings()]

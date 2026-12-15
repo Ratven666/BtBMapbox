@@ -12,6 +12,12 @@ class StatsRequest(BaseModel):
     geometry: AreaGeometry
 
 
+class HistBin(BaseModel):
+    lower: float
+    upper: float | None
+    count: int
+
+
 class StatsResponse(BaseModel):
     area_km2: float
     count: int
@@ -20,3 +26,4 @@ class StatsResponse(BaseModel):
     min: float | None
     max: float | None
     clusters: dict[str, int]
+    histogram: list[HistBin]
