@@ -3,9 +3,34 @@ const API = (cfg.API_BASE || "").replace(/\/$/, "");
 const INITIAL_VIEW = cfg.INITIAL_VIEW || { center: [37.9, 44.6], zoom: 10 };
 const POINTS_LIMIT = 10000;
 
-const CLUSTER_COLORS = { HH: "#111111", LL: "#2b83ba", HL: "#7b3294", LH: "#1a9641", NS: "#999999" };
-const CLUSTER_LABELS = { NS: "NS (не значим)" };
+const CLUSTER_COLORS = {
+  HH: "#e31a1c", // красный
+  HL: "#fd8d3c", // оранжевый
+  LH: "#b8e986", // салатовый
+  LL: "#1a9641", // зелёный
+  NS: "#9e9e9e", // серый
+};
+const CLUSTER_LABELS = {
+  HH: "HH (высокие среди высоких)",
+  HL: "HL (высокое среди низких)",
+  LH: "LH (низкое среди высоких)",
+  LL: "LL (низкие среди низких)",
+  NS: "NS (не значим)",
+};
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
+
+const VALUE_COLOR_EXPR = [
+  "interpolate", ["linear"], ["sqrt", ["max", ["get", "value"], 0]],
+  0, "#ffffcc", 30, "#fed976", 50, "#fd8d3c", 80, "#e31a1c", 122, "#800026",
+];
+const CLUSTER_COLOR_EXPR = [
+  "match", ["get", "cluster"],
+  "HH", CLUSTER_COLORS.HH, "HL", CLUSTER_COLORS.HL, "LH", CLUSTER_COLORS.LH,
+  "LL", CLUSTER_COLORS.LL, "NS", CLUSTER_COLORS.NS, "#888888",
+];
+
+let mode = "value";
+const colorExpr = () => (mode === "cluster" ? CLUSTER_COLOR_EXPR : VALUE_COLOR_EXPR);
 
 const $ = (sel) => document.querySelector(sel);
 const fmt = (v, d = 0) =>
@@ -34,6 +59,10 @@ async function request(path, options) {
   return res.json();
 }
 
+document.querySelectorAll(".swatch").forEach((el) => {
+  el.style.background = CLUSTER_COLORS[el.dataset.cl];
+});
+
 mapboxgl.accessToken = cfg.MAPBOX_TOKEN;
 const map = new mapboxgl.Map({
   container: "map",
@@ -46,15 +75,41 @@ map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-left
 const draw = new MapboxDraw({ displayControlsDefault: false, controls: { polygon: true, trash: true } });
 map.addControl(draw, "top-left");
 
+// Закреплённая карточка (по клику, закрывается крестиком или кликом по карте)
 const popup = new mapboxgl.Popup({ closeButton: true, maxWidth: "260px" });
+
+// Подсказка при наведении
+const hoverPopup = new mapboxgl.Popup({
+  closeButton: false,
+  closeOnClick: false,
+  closeOnMove: false,
+  offset: 12,
+  maxWidth: "260px",
+  className: "hover-popup",
+});
+let hoveredId = null;
+let pinnedId = null;
+popup.on("close", () => (pinnedId = null));
 
 function activeClusters() {
   return [...document.querySelectorAll(".cl:checked")].map((c) => c.value);
 }
 
+// Фильтр по кластерам действует только в режиме «Кластеры LISA».
 function applyClusterFilter() {
   if (!map.getLayer("points")) return;
-  map.setFilter("points", ["in", ["get", "cluster"], ["literal", activeClusters()]]);
+  map.setFilter(
+    "points",
+    mode === "cluster" ? ["in", ["get", "cluster"], ["literal", activeClusters()]] : null
+  );
+}
+
+function setMode(next) {
+  mode = next;
+  $("#legend-value").hidden = mode !== "value";
+  $("#legend-cluster").hidden = mode !== "cluster";
+  if (map.getLayer("points")) map.setPaintProperty("points", "circle-color", colorExpr());
+  applyClusterFilter();
 }
 
 function currentBbox() {
@@ -106,14 +161,14 @@ function debounce(fn, ms) {
 
 const clusterLabel = (c) => CLUSTER_LABELS[c] || c;
 
-function popupHtml(p) {
+// Карточка точки: номер, координаты, CWEF, кластер LISA
+function pointCardHtml(feature) {
+  const p = feature.properties;
+  const [lon, lat] = feature.geometry.coordinates;
   const rows = [
-    ["Значение", fmt(p.value)],
-    ["Кластер", clusterLabel(p.cluster)],
-    ["Привязка к берегу", p.snapped ? "да" : "нет"],
-    ["Расстояние до берега, м", fmt(p.coast_dist_m, 1)],
-    ["Положение вдоль берега, м", fmt(p.coast_pos_m, 1)],
-    ["Азимут, °", fmt(p.coast_azimuth, 1)],
+    ["Координаты (шир., долг.)", `${lat.toFixed(5)}, ${lon.toFixed(5)}`],
+    ["CWEF", fmt(p.value)],
+    ["Кластер LISA", clusterLabel(p.cluster)],
   ];
   const body = rows.map(([k, v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join("");
   return `<div class="popup-title">Точка ${p.id}</div><table class="popup-table">${body}</table>`;
@@ -136,17 +191,9 @@ map.on("load", () => {
     source: "points",
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 6, 16, 10],
-      "circle-color": [
-        "interpolate", ["linear"], ["sqrt", ["max", ["get", "value"], 0]],
-        0, "#ffffcc", 30, "#fed976", 50, "#fd8d3c", 80, "#e31a1c", 122, "#800026",
-      ],
-      "circle-stroke-width": 2,
-      "circle-stroke-color": [
-        "match", ["get", "cluster"],
-        "HH", CLUSTER_COLORS.HH, "LL", CLUSTER_COLORS.LL,
-        "HL", CLUSTER_COLORS.HL, "LH", CLUSTER_COLORS.LH,
-        "NS", CLUSTER_COLORS.NS, "#888888",
-      ],
+      "circle-color": colorExpr(),
+      "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 14, 1.5],
+      "circle-stroke-color": "#1f1f1f",
     },
   });
 
@@ -168,21 +215,38 @@ map.on("load", () => {
   map.on("moveend", debounce(loadData, 250));
 });
 
+document.querySelectorAll('input[name="mode"]').forEach((r) =>
+  r.addEventListener("change", (e) => setMode(e.target.value))
+);
 document.querySelectorAll(".cl").forEach((c) => c.addEventListener("change", applyClusterFilter));
 
-// Событие 1: наведение — подсветка точки
+// Событие 1: наведение — подсветка точки и подсказка
 map.on("mousemove", "points", (e) => {
+  const f = e.features[0];
+  const id = f.properties.id;
   map.getCanvas().style.cursor = "pointer";
-  map.setFilter("points-hover", ["==", ["get", "id"], e.features[0].properties.id]);
+  if (id === hoveredId) return;
+  hoveredId = id;
+  map.setFilter("points-hover", ["==", ["get", "id"], id]);
+  if (id === pinnedId) {
+    hoverPopup.remove();
+  } else {
+    hoverPopup.setLngLat(f.geometry.coordinates).setHTML(pointCardHtml(f)).addTo(map);
+  }
 });
 map.on("mouseleave", "points", () => {
+  hoveredId = null;
   map.getCanvas().style.cursor = "";
   map.setFilter("points-hover", ["==", ["get", "id"], -1]);
+  hoverPopup.remove();
 });
 
-// Событие 2: клик — окно с показателями точки или участка берега
+// Событие 2: клик — закрепление карточки точки или окно с участком берега
 map.on("click", "points", (e) => {
-  popup.setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(e.features[0].properties)).addTo(map);
+  const f = e.features[0];
+  hoverPopup.remove();
+  popup.setLngLat(f.geometry.coordinates).setHTML(pointCardHtml(f)).addTo(map);
+  pinnedId = f.properties.id;
 });
 map.on("click", "coastline", (e) => {
   if (map.queryRenderedFeatures(e.point, { layers: ["points"] }).length) return;
@@ -199,10 +263,10 @@ function renderStats(s) {
   const rows = [
     ["Площадь, км²", fmt(s.area_km2, 1)],
     ["Точек", fmt(s.count)],
-    ["Среднее", fmt(s.mean, 1)],
-    ["Медиана", fmt(s.median, 1)],
-    ["Минимум", fmt(s.min)],
-    ["Максимум", fmt(s.max)],
+    ["Среднее CWEF", fmt(s.mean, 1)],
+    ["Медиана CWEF", fmt(s.median, 1)],
+    ["Минимум CWEF", fmt(s.min)],
+    ["Максимум CWEF", fmt(s.max)],
     ...Object.entries(s.clusters).map(([k, v]) => [`Кластер ${clusterLabel(k)}`, fmt(v)]),
   ];
   $("#stats tbody").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");

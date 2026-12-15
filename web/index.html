@@ -15,21 +15,31 @@
     <h1>Волновая активность</h1>
     <p class="muted">Показатель по нормали к берегу</p>
 
-    <section>
-      <h2>Значение</h2>
+        <section>
+      <h2>Показывать</h2>
+      <label><input type="radio" name="mode" value="value" checked> Средний показатель CWEF</label>
+      <label><input type="radio" name="mode" value="cluster"> Кластеры LISA</label>
+    </section>
+
+    <section id="legend-value">
+      <h2>Средний показатель CWEF</h2>
       <div id="legend-bar"></div>
       <div class="legend-labels"><span>0</span><span>шкала по √</span><span>14 800+</span></div>
     </section>
 
+    <section id="legend-cluster" hidden>
+      <h2>Кластеры LISA</h2>
+      <p class="muted">Локальный индекс Морана</p>
+      <label><input type="checkbox" class="cl" value="HH" checked> <i class="swatch" data-cl="HH"></i> HH: высокие среди высоких</label>
+      <label><input type="checkbox" class="cl" value="HL" checked> <i class="swatch" data-cl="HL"></i> HL: высокое среди низких</label>
+      <label><input type="checkbox" class="cl" value="LH" checked> <i class="swatch" data-cl="LH"></i> LH: низкое среди высоких</label>
+      <label><input type="checkbox" class="cl" value="LL" checked> <i class="swatch" data-cl="LL"></i> LL: низкие среди низких</label>
+      <label><input type="checkbox" class="cl" value="NS" checked> <i class="swatch" data-cl="NS"></i> NS: не значимо</label>
+    </section>
+
     <section>
-      <h2>Кластер (обводка)</h2>
-      <label><input type="checkbox" class="cl" value="HH" checked> <i class="dot" style="border-color:#111"></i> HH</label>
-      <label><input type="checkbox" class="cl" value="LL" checked> <i class="dot" style="border-color:#2b83ba"></i> LL</label>
-      <label><input type="checkbox" class="cl" value="HL" checked> <i class="dot" style="border-color:#7b3294"></i> HL</label>
-      <label><input type="checkbox" class="cl" value="LH" checked> <i class="dot" style="border-color:#1a9641"></i> LH</label>
-      <label><input type="checkbox" class="cl" value="NS" checked> <i class="dot" style="border-color:#999"></i> NS (не значим)</label>
       <p id="count" class="muted"></p>
-      <p id="truncated" class="muted" hidden>Показана только часть точек: приблизьте карту, чтобы увидеть остальные.</p>
+      <p id="truncated" class="muted" hidden>Показана равномерная выборка точек: приблизьте карту, чтобы увидеть остальные.</p>
     </section>
 
     <section>
