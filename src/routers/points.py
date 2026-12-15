@@ -6,7 +6,7 @@ from src.geo import parse_bbox
 
 router = APIRouter(prefix="/points", tags=["points"])
 
-VALID_CLUSTERS = {"HH", "LL", "HL", "LH"}
+VALID_CLUSTERS = {"HH", "LL", "HL", "LH", "NS"}
 
 SQL = """
 SELECT json_build_object(

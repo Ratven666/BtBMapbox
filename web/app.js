@@ -1,7 +1,10 @@
 const cfg = window.APP_CONFIG || {};
 const API = (cfg.API_BASE || "").replace(/\/$/, "");
+const INITIAL_VIEW = cfg.INITIAL_VIEW || { center: [37.9, 44.6], zoom: 10 };
+const POINTS_LIMIT = 50000;
 
-const CLUSTER_COLORS = { HH: "#111111", LL: "#2b83ba", HL: "#7b3294", LH: "#1a9641" };
+const CLUSTER_COLORS = { HH: "#111111", LL: "#2b83ba", HL: "#7b3294", LH: "#1a9641", NS: "#999999" };
+const CLUSTER_LABELS = { NS: "NS (не значим)" };
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
 
 const $ = (sel) => document.querySelector(sel);
@@ -35,8 +38,8 @@ mapboxgl.accessToken = cfg.MAPBOX_TOKEN;
 const map = new mapboxgl.Map({
   container: "map",
   style: "mapbox://styles/mapbox/light-v11",
-  center: [37.9, 44.6],
-  zoom: 10,
+  center: INITIAL_VIEW.center,
+  zoom: INITIAL_VIEW.zoom,
 });
 map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-left");
 
@@ -54,26 +57,41 @@ function applyClusterFilter() {
   map.setFilter("points", ["in", ["get", "cluster"], ["literal", activeClusters()]]);
 }
 
-function coordsBounds(fc) {
-  const b = new mapboxgl.LngLatBounds();
-  const walk = (c) => (typeof c[0] === "number" ? b.extend(c) : c.forEach(walk));
-  fc.features.forEach((f) => walk(f.geometry.coordinates));
-  return b;
+function currentBbox() {
+  const b = map.getBounds();
+  return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((v) => v.toFixed(5)).join(",");
 }
 
 let pointsRequest = 0;
-async function loadPoints() {
+async function loadPoints(bbox) {
   const id = ++pointsRequest;
-  const b = map.getBounds();
-  const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((v) => v.toFixed(5)).join(",");
   try {
-    const fc = await request(`/points?bbox=${bbox}&limit=50000`);
+    const fc = await request(`/points?bbox=${bbox}&limit=${POINTS_LIMIT}`);
     if (id !== pointsRequest) return;
     map.getSource("points").setData(fc);
     $("#count").textContent = `Точек на экране: ${fc.features.length.toLocaleString("ru-RU")}`;
+    $("#truncated").hidden = fc.features.length < POINTS_LIMIT;
   } catch (e) {
     showError(`Не удалось загрузить точки: ${e.message}`);
   }
+}
+
+let coastRequest = 0;
+async function loadCoastline(bbox) {
+  const id = ++coastRequest;
+  try {
+    const fc = await request(`/coastline?bbox=${bbox}`);
+    if (id !== coastRequest) return;
+    map.getSource("coastline").setData(fc);
+  } catch (e) {
+    showError(`Не удалось загрузить берег: ${e.message}`);
+  }
+}
+
+function loadData() {
+  const bbox = currentBbox();
+  loadPoints(bbox);
+  loadCoastline(bbox);
 }
 
 function debounce(fn, ms) {
@@ -81,10 +99,12 @@ function debounce(fn, ms) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
+const clusterLabel = (c) => CLUSTER_LABELS[c] || c;
+
 function popupHtml(p) {
   const rows = [
     ["Значение", fmt(p.value)],
-    ["Кластер", p.cluster],
+    ["Кластер", clusterLabel(p.cluster)],
     ["Привязка к берегу", p.snapped ? "да" : "нет"],
     ["Расстояние до берега, м", fmt(p.coast_dist_m, 1)],
     ["Положение вдоль берега, м", fmt(p.coast_pos_m, 1)],
@@ -94,7 +114,7 @@ function popupHtml(p) {
   return `<div class="popup-title">Точка ${p.id}</div><table class="popup-table">${body}</table>`;
 }
 
-map.on("load", async () => {
+map.on("load", () => {
   map.addSource("coastline", { type: "geojson", data: EMPTY_FC });
   map.addSource("points", { type: "geojson", data: EMPTY_FC });
 
@@ -119,7 +139,8 @@ map.on("load", async () => {
       "circle-stroke-color": [
         "match", ["get", "cluster"],
         "HH", CLUSTER_COLORS.HH, "LL", CLUSTER_COLORS.LL,
-        "HL", CLUSTER_COLORS.HL, "LH", CLUSTER_COLORS.LH, "#888888",
+        "HL", CLUSTER_COLORS.HL, "LH", CLUSTER_COLORS.LH,
+        "NS", CLUSTER_COLORS.NS, "#888888",
       ],
     },
   });
@@ -138,19 +159,8 @@ map.on("load", async () => {
   });
 
   applyClusterFilter();
-
-  try {
-    const coast = await request("/coastline");
-    map.getSource("coastline").setData(coast);
-    if (coast.features.length) {
-      map.fitBounds(coordsBounds(coast), { padding: 60, animate: false });
-    }
-  } catch (e) {
-    showError(`Не удалось загрузить берег: ${e.message}`);
-  }
-
-  loadPoints();
-  map.on("moveend", debounce(loadPoints, 250));
+  loadData();
+  map.on("moveend", debounce(loadData, 250));
 });
 
 document.querySelectorAll(".cl").forEach((c) => c.addEventListener("change", applyClusterFilter));
@@ -188,7 +198,7 @@ function renderStats(s) {
     ["Медиана", fmt(s.median, 1)],
     ["Минимум", fmt(s.min)],
     ["Максимум", fmt(s.max)],
-    ...Object.entries(s.clusters).map(([k, v]) => [`Кластер ${k}`, fmt(v)]),
+    ...Object.entries(s.clusters).map(([k, v]) => [`Кластер ${clusterLabel(k)}`, fmt(v)]),
   ];
   $("#stats tbody").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
   $("#stats").hidden = false;

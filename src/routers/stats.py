@@ -27,7 +27,8 @@ SELECT
     count(*) FILTER (WHERE w.cluster = 'HH') AS hh,
     count(*) FILTER (WHERE w.cluster = 'LL') AS ll,
     count(*) FILTER (WHERE w.cluster = 'HL') AS hl,
-    count(*) FILTER (WHERE w.cluster = 'LH') AS lh
+    count(*) FILTER (WHERE w.cluster = 'LH') AS lh,
+    count(*) FILTER (WHERE w.cluster = 'NS') AS ns
 FROM area
 LEFT JOIN wave_points w ON ST_Intersects(w.geom, area.g)
 GROUP BY area.g
@@ -52,5 +53,8 @@ def area_stats(body: StatsRequest) -> StatsResponse:
         median=row["median"],
         min=row["min"],
         max=row["max"],
-        clusters={"HH": row["hh"], "LL": row["ll"], "HL": row["hl"], "LH": row["lh"]},
+        clusters={
+            "HH": row["hh"], "LL": row["ll"], "HL": row["hl"],
+            "LH": row["lh"], "NS": row["ns"],
+        },
     )
