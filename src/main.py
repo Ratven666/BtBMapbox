@@ -17,6 +17,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def revalidate_static(request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith(("/points", "/coastline", "/stats")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 app.include_router(points.router)
 app.include_router(coastline.router)
 app.include_router(stats.router)

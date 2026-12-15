@@ -1,7 +1,7 @@
 const cfg = window.APP_CONFIG || {};
 const API = (cfg.API_BASE || "").replace(/\/$/, "");
 const INITIAL_VIEW = cfg.INITIAL_VIEW || { center: [37.9, 44.6], zoom: 10 };
-const POINTS_LIMIT = 50000;
+const POINTS_LIMIT = 10000;
 
 const CLUSTER_COLORS = { HH: "#111111", LL: "#2b83ba", HL: "#7b3294", LH: "#1a9641", NS: "#999999" };
 const CLUSTER_LABELS = { NS: "NS (не значим)" };
@@ -69,8 +69,13 @@ async function loadPoints(bbox) {
     const fc = await request(`/points?bbox=${bbox}&limit=${POINTS_LIMIT}`);
     if (id !== pointsRequest) return;
     map.getSource("points").setData(fc);
-    $("#count").textContent = `Точек на экране: ${fc.features.length.toLocaleString("ru-RU")}`;
-    $("#truncated").hidden = fc.features.length < POINTS_LIMIT;
+    const shown = fc.features.length;
+    const total = fc.total ?? shown;
+    $("#count").textContent =
+      total > shown
+        ? `Показано ${fmt(shown)} из ${fmt(total)} точек`
+        : `Точек на экране: ${fmt(shown)}`;
+    $("#truncated").hidden = total <= shown;
   } catch (e) {
     showError(`Не удалось загрузить точки: ${e.message}`);
   }
