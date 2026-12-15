@@ -223,3 +223,27 @@ __marimo__/
 .streamlit/secrets.toml
 
 .idea/
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> Stashed changes
+=======
+>>>>>>> Stashed changes
+/data/wave_data/clean_data.py
+
+data/.DS_Store
+
+.DS_Store
+
+data/coastline_data/simplify_coastline.py
+
+web/config.js
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
+>>>>>>> develop
+=======
+>>>>>>> Stashed changes
+=======
+>>>>>>> Stashed changes

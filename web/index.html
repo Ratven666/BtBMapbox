@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Волновая активность у берегов России</title>
+  <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no">
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css" rel="stylesheet">
+  <link href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css" rel="stylesheet">
+  <link href="styles.css?v=10" rel="stylesheet">
+</head>
+<body>
+  <div id="map"></div>
+
+  <aside id="panel">
+    <h1>Волновая активность</h1>
+    <p class="muted">Показатель по нормали к берегу</p>
+
+    <section>
+      <h2>Показывать</h2>
+      <label><input type="radio" name="mode" value="value" checked> Средний показатель CWEF</label>
+      <label><input type="radio" name="mode" value="cluster"> Кластеры LISA</label>
+    </section>
+
+    <section id="legend-value">
+      <h2>Средний показатель CWEF</h2>
+      <div id="legend-bar"></div>
+      <div class="legend-labels"><span>0</span><span>14 800+</span></div>
+    </section>
+
+    <section id="legend-cluster" hidden>
+      <h2>Кластеры LISA</h2>
+      <p class="muted">Локальный индекс Морана</p>
+      <label><input type="checkbox" class="cl" value="HH" checked> <i class="swatch" data-cl="HH"></i> HH: высокие среди высоких</label>
+      <label><input type="checkbox" class="cl" value="HL" checked> <i class="swatch" data-cl="HL"></i> HL: высокое среди низких</label>
+      <label><input type="checkbox" class="cl" value="LH" checked> <i class="swatch" data-cl="LH"></i> LH: низкое среди высоких</label>
+      <label><input type="checkbox" class="cl" value="LL" checked> <i class="swatch" data-cl="LL"></i> LL: низкие среди низких</label>
+      <label><input type="checkbox" class="cl" value="NS" checked> <i class="swatch" data-cl="NS"></i> NS: не значимо</label>
+    </section>
+
+    <section>
+      <p id="count" class="muted"></p>
+      <p id="truncated" class="muted" hidden>Показана равномерная выборка точек: приблизьте карту, чтобы увидеть остальные.</p>
+      <p id="coast-note" class="muted" hidden></p>
+    </section>
+
+    <section>
+      <h2>Статистика области</h2>
+      <p class="muted" id="stats-hint">Нарисуйте полигон (кнопка слева на карте), чтобы получить статистику.</p>
+      <table id="stats" hidden>
+        <tbody></tbody>
+      </table>
+
+      <div id="charts" hidden>
+        <h3 class="chart-title">Распределение CWEF <span class="muted"></span></h3>
+        <div id="hist"></div>
+        <h3 class="chart-title">Кластеры LISA</h3>
+        <div id="lisa"></div>
+      </div>
+
+      <div id="export" hidden>
+        <h3 class="chart-title">Экспорт точек области</h3>
+        <div class="export-buttons">
+          <button type="button" data-format="csv">CSV</button>
+          <button type="button" data-format="geojson">GeoJSON</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <div id="error" hidden></div>
+
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.js"></script>
+  <script src="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
