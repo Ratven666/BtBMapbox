@@ -33,7 +33,21 @@ const CLUSTER_COLOR_EXPR = [
   "LL", CLUSTER_COLORS.LL, "NS", CLUSTER_COLORS.NS, "#888888",
 ];
 
+// Радиусы на зумах 8 / 12 / 16: обычные и уменьшенные (для точек внутри выбранной области)
+const ZOOMS = [8, 12, 16];
+const RADIUS_NORMAL = [3, 6, 10];
+const RADIUS_SMALL = [1.5, 3, 5];
+const HOVER_NORMAL = [7, 11, 16];
+const HOVER_SMALL = [4, 6, 9];
+
+const radiusExpr = (normal, small) => [
+  "interpolate", ["linear"], ["zoom"],
+  ...ZOOMS.flatMap((z, i) => [z, ["case", ["==", ["get", "inside"], true], small[i], normal[i]]]),
+];
+
 let mode = "value";
+let selectionPolygon = null; // геометрия выбранной области (Polygon/MultiPolygon) или null
+const selectionActive = () => selectionPolygon !== null;
 const colorExpr = () => (mode === "cluster" ? CLUSTER_COLOR_EXPR : VALUE_COLOR_EXPR);
 
 const $ = (sel) => document.querySelector(sel);
@@ -95,17 +109,68 @@ let hoveredId = null;
 let pinnedId = null;
 popup.on("close", () => (pinnedId = null));
 
+// Проверка вхождения точки в полигон (алгоритм луча, учитываются отверстия и MultiPolygon)
+function ringContains(ring, [x, y]) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function polygonContains(rings, pt) {
+  if (!ringContains(rings[0], pt)) return false;
+  for (let k = 1; k < rings.length; k++) if (ringContains(rings[k], pt)) return false;
+  return true;
+}
+
+function geometryContains(geom, pt) {
+  if (!geom) return false;
+  if (geom.type === "Polygon") return polygonContains(geom.coordinates, pt);
+  if (geom.type === "MultiPolygon") return geom.coordinates.some((rings) => polygonContains(rings, pt));
+  return false;
+}
+
+// Точки текущего экрана с признаком inside (внутри выбранной области)
+let pointsFc = EMPTY_FC;
+function publishPoints() {
+  const src = map.getSource("points");
+  if (!src) return;
+  pointsFc.features.forEach((f) => {
+    f.properties.inside = geometryContains(selectionPolygon, f.geometry.coordinates);
+  });
+  src.setData(pointsFc);
+}
+
 function activeClusters() {
   return [...document.querySelectorAll(".cl:checked")].map((c) => c.value);
 }
 
-// Фильтр по кластерам действует только в режиме «Кластеры LISA».
+// Фильтр по кластерам действует только в режиме «Кластеры LISA» и на точки, и на окрашенный берег.
 function applyClusterFilter() {
   if (!map.getLayer("points")) return;
-  map.setFilter(
-    "points",
-    mode === "cluster" ? ["in", ["get", "cluster"], ["literal", activeClusters()]] : null
-  );
+  const filter =
+    mode === "cluster" ? ["in", ["get", "cluster"], ["literal", activeClusters()]] : null;
+  ["points", "coast-selection", "coast-selection-casing"].forEach((id) => {
+    if (map.getLayer(id)) map.setFilter(id, filter);
+  });
+}
+
+// Окрашенный берег выбранной области виден, пока область выбрана; подпись зависит от режима.
+function refreshSelectionStyle() {
+  if (!map.getLayer("points")) return;
+  const on = selectionActive();
+  const vis = on ? "visible" : "none";
+  map.setLayoutProperty("coast-selection-casing", "visibility", vis);
+  map.setLayoutProperty("coast-selection", "visibility", vis);
+  const note = $("#coast-note");
+  note.hidden = !on;
+  note.textContent =
+    mode === "cluster"
+      ? "Берег выделенной области окрашен по кластеру ближайшей точки."
+      : "Берег выделенной области окрашен интерполяцией CWEF между соседними точками.";
 }
 
 function setMode(next) {
@@ -113,7 +178,9 @@ function setMode(next) {
   $("#legend-value").hidden = mode !== "value";
   $("#legend-cluster").hidden = mode !== "cluster";
   if (map.getLayer("points")) map.setPaintProperty("points", "circle-color", colorExpr());
+  if (map.getLayer("coast-selection")) map.setPaintProperty("coast-selection", "line-color", colorExpr());
   applyClusterFilter();
+  refreshSelectionStyle();
 }
 
 function currentBbox() {
@@ -127,7 +194,8 @@ async function loadPoints(bbox) {
   try {
     const fc = await request(`/points?bbox=${bbox}&limit=${POINTS_LIMIT}`);
     if (id !== pointsRequest) return;
-    map.getSource("points").setData(fc);
+    pointsFc = fc;
+    publishPoints();
     const shown = fc.features.length;
     const total = fc.total ?? shown;
     $("#count").textContent =
@@ -180,6 +248,7 @@ function pointCardHtml(feature) {
 
 map.on("load", () => {
   map.addSource("coastline", { type: "geojson", data: EMPTY_FC });
+  map.addSource("coast-selection", { type: "geojson", data: EMPTY_FC });
   map.addSource("points", { type: "geojson", data: EMPTY_FC });
 
   map.addLayer({
@@ -189,12 +258,31 @@ map.on("load", () => {
     paint: { "line-color": "#0b5394", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.5, 14, 4] },
   });
 
+  // Берег выбранной области: тёмная подложка и цветная линия
+  const selectionWidth = (extra) => [
+    "interpolate", ["linear"], ["zoom"], 3, 2 + extra, 8, 4 + extra, 12, 6 + extra, 16, 10 + extra,
+  ];
+  map.addLayer({
+    id: "coast-selection-casing",
+    type: "line",
+    source: "coast-selection",
+    layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#1f1f1f", "line-width": selectionWidth(2) },
+  });
+  map.addLayer({
+    id: "coast-selection",
+    type: "line",
+    source: "coast-selection",
+    layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": colorExpr(), "line-width": selectionWidth(0) },
+  });
+
   map.addLayer({
     id: "points",
     type: "circle",
     source: "points",
     paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 6, 16, 10],
+      "circle-radius": radiusExpr(RADIUS_NORMAL, RADIUS_SMALL),
       "circle-color": colorExpr(),
       "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 14, 1.5],
       "circle-stroke-color": "#1f1f1f",
@@ -207,7 +295,7 @@ map.on("load", () => {
     source: "points",
     filter: ["==", ["get", "id"], -1],
     paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 7, 12, 11, 16, 16],
+      "circle-radius": radiusExpr(HOVER_NORMAL, HOVER_SMALL),
       "circle-color": "rgba(0,0,0,0)",
       "circle-stroke-width": 3,
       "circle-stroke-color": "#ff00aa",
@@ -215,6 +303,7 @@ map.on("load", () => {
   });
 
   applyClusterFilter();
+  refreshSelectionStyle();
   loadData();
   map.on("moveend", debounce(loadData, 250));
 });
@@ -318,10 +407,9 @@ function lisaBarsHtml(clusters, total) {
   }).join("");
 }
 
-// Событие 3: рисование полигона мышью — POST /stats
+// Событие 3: рисование полигона мышью — POST /stats и POST /stats/coastline
 function renderStats(s) {
   const rows = [
-    ["Площадь, км²", fmt(s.area_km2, 1)],
     ["Точек", fmt(s.count)],
     ["Среднее CWEF", fmt(s.mean, 1)],
     ["Медиана CWEF", fmt(s.median, 1)],
@@ -344,20 +432,45 @@ function clearStats() {
   $("#stats").hidden = true;
   $("#charts").hidden = true;
   $("#stats-hint").hidden = false;
+  selectionPolygon = null;
+  publishPoints();
+  const src = map.getSource("coast-selection");
+  if (src) src.setData(EMPTY_FC);
+  refreshSelectionStyle();
 }
 
+let statsRequest = 0;
 async function updateStats() {
   const feature = draw.getAll().features[0];
-  if (!feature) return clearStats();
-  try {
-    const stats = await request("/stats", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ geometry: feature.geometry }),
-    });
-    renderStats(stats);
-  } catch (e) {
-    showError(`Статистика недоступна: ${e.message}`);
+  if (!feature) {
+    statsRequest++;
+    return clearStats();
+  }
+  const id = ++statsRequest;
+  const options = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ geometry: feature.geometry }),
+  };
+
+  selectionPolygon = feature.geometry;
+  publishPoints();
+  refreshSelectionStyle();
+
+  const [stats, coast] = await Promise.allSettled([
+    request("/stats", options),
+    request("/stats/coastline", options),
+  ]);
+  if (id !== statsRequest) return;
+
+  if (stats.status === "fulfilled") renderStats(stats.value);
+  else showError(`Статистика недоступна: ${stats.reason.message}`);
+
+  const src = map.getSource("coast-selection");
+  if (coast.status === "fulfilled") src.setData(coast.value);
+  else {
+    src.setData(EMPTY_FC);
+    showError(`Не удалось окрасить берег: ${coast.reason.message}`);
   }
 }
 
