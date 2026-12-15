@@ -34,10 +34,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # По умолчанию загружаются полные данные; для малого набора задайте WAVES_FILE и COAST_FILE
     command: >
       python scripts/load_data.py
-      data/wave_data/waves_normal_crop.geojson
-      data/coastline_data/coastline_crop.geojson
+      ${WAVES_FILE:-data/wave_data/waves_normal_full.geojson}
+      ${COAST_FILE:-data/coastline_data/coastline_full.geojson}
     restart: "no"
 
 volumes:

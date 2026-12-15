@@ -13,33 +13,11 @@ dependencies = [
     "geoalchemy2 (>=0.21.0,<0.22.0)",
     "shapely (>=2.2.0,<3.0.0)",
     "pydantic (>=2.14.4,<3.0.0)",
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-<<<<<<< HEAD
-    "psycopg (>=3.3.10,<4.0.0)"
-]
-
-=======
     "psycopg[binary] (>=3.3.10,<4.0.0)"
 ]
 
 [tool.poetry]
 package-mode = false
->>>>>>> develop
-=======
-    "psycopg[binary] (>=3.3.10,<4.0.0)"
-]
-
-[tool.poetry]
-package-mode = false
->>>>>>> Stashed changes
-=======
-    "psycopg[binary] (>=3.3.10,<4.0.0)"
-]
-
-[tool.poetry]
-package-mode = false
->>>>>>> Stashed changes
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
