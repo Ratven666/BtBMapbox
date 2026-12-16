@@ -46,6 +46,17 @@
     <section>
       <h2>Статистика области</h2>
       <p class="muted" id="stats-hint">Нарисуйте полигон (кнопка слева на карте), чтобы получить статистику.</p>
+      <div id="stats-loader" class="loader" role="status" aria-live="polite" hidden>
+        <div class="loader-orb" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="loader-text">
+          <div class="loader-title">Считаем статистику</div>
+          <div class="loader-step" id="loader-step"></div>
+        </div>
+        <div class="loader-bar" aria-hidden="true"><i></i></div>
+        <div class="loader-skeleton" aria-hidden="true">
+          <div></div><div></div><div></div><div></div>
+        </div>
+      </div>
       <table id="stats" hidden>
         <tbody></tbody>
       </table>

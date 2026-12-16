@@ -45,6 +45,17 @@ const radiusExpr = (normal, small) => [
   ...ZOOMS.flatMap((z, i) => [z, ["case", ["==", ["get", "inside"], true], small[i], normal[i]]]),
 ];
 
+// Лоадер статистики
+const LOADER_STEPS = [
+  "Отбираем точки внутри полигона…",
+  "Считаем среднее и медиану…",
+  "Строим гистограмму CWEF…",
+  "Группируем кластеры LISA…",
+  "Окрашиваем берег области…",
+];
+const LOADER_STEP_MS = 900;
+const MIN_LOADER_MS = 700;
+
 let mode = "value";
 let selectionPolygon = null; // геометрия выбранной области (Polygon/MultiPolygon) или null
 const selectionActive = () => selectionPolygon !== null;
@@ -53,6 +64,7 @@ const colorExpr = () => (mode === "cluster" ? CLUSTER_COLOR_EXPR : VALUE_COLOR_E
 const $ = (sel) => document.querySelector(sel);
 const fmt = (v, d = 0) =>
   v === null || v === undefined ? "—" : Number(v).toLocaleString("ru-RU", { maximumFractionDigits: d });
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function showError(msg) {
   const el = $("#error");
@@ -166,6 +178,7 @@ function refreshSelectionStyle() {
   map.setLayoutProperty("coast-selection-casing", "visibility", vis);
   map.setLayoutProperty("coast-selection", "visibility", vis);
   const note = $("#coast-note");
+  if (!note) return;
   note.hidden = !on;
   note.textContent =
     mode === "cluster"
@@ -302,10 +315,11 @@ map.on("load", () => {
     },
   });
 
-  applyClusterFilter();
-  refreshSelectionStyle();
+  // Сначала загрузка данных, чтобы сбой в оформлении не блокировал карту
   loadData();
   map.on("moveend", debounce(loadData, 250));
+  applyClusterFilter();
+  refreshSelectionStyle();
 });
 
 document.querySelectorAll('input[name="mode"]').forEach((r) =>
@@ -407,6 +421,38 @@ function lisaBarsHtml(clusters, total) {
   }).join("");
 }
 
+// Лоадер статистики
+let loaderTimer = null;
+
+function setLoaderStep(text) {
+  const el = $("#loader-step");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove("swap");
+  void el.offsetWidth; // перезапуск анимации
+  el.classList.add("swap");
+}
+
+function showLoader() {
+  const box = $("#stats-loader");
+  if (!box) return;
+  let i = 0;
+  setLoaderStep(LOADER_STEPS[0]);
+  box.hidden = false;
+  clearInterval(loaderTimer);
+  loaderTimer = setInterval(() => {
+    i = (i + 1) % LOADER_STEPS.length;
+    setLoaderStep(LOADER_STEPS[i]);
+  }, LOADER_STEP_MS);
+}
+
+function hideLoader() {
+  clearInterval(loaderTimer);
+  loaderTimer = null;
+  const box = $("#stats-loader");
+  if (box) box.hidden = true;
+}
+
 // Событие 3: рисование полигона мышью — POST /stats и POST /stats/coastline
 function renderStats(s) {
   const rows = [
@@ -429,6 +475,7 @@ function renderStats(s) {
 }
 
 function clearStats() {
+  hideLoader();
   $("#stats").hidden = true;
   $("#charts").hidden = true;
   $("#stats-hint").hidden = false;
@@ -457,14 +504,30 @@ async function updateStats() {
   publishPoints();
   refreshSelectionStyle();
 
+  // Прячем прошлый результат и включаем лоадер
+  $("#stats").hidden = true;
+  $("#charts").hidden = true;
+  $("#stats-hint").hidden = true;
+  showLoader();
+  const started = performance.now();
+
   const [stats, coast] = await Promise.allSettled([
     request("/stats", options),
     request("/stats/coastline", options),
   ]);
-  if (id !== statsRequest) return;
+
+  // Лоадер показывается минимум MIN_LOADER_MS, чтобы быстрый ответ не мигал
+  const left = MIN_LOADER_MS - (performance.now() - started);
+  if (left > 0) await sleep(left);
+  if (id !== statsRequest) return; // появился более новый запрос: лоадер остаётся
+
+  hideLoader();
 
   if (stats.status === "fulfilled") renderStats(stats.value);
-  else showError(`Статистика недоступна: ${stats.reason.message}`);
+  else {
+    $("#stats-hint").hidden = false;
+    showError(`Статистика недоступна: ${stats.reason.message}`);
+  }
 
   const src = map.getSource("coast-selection");
   if (coast.status === "fulfilled") src.setData(coast.value);
@@ -484,7 +547,9 @@ map.on("draw.delete", updateStats);
 
 // Экспорт точек выбранной области
 const exportBox = $("#export");
-const syncExport = () => { exportBox.hidden = draw.getAll().features.length === 0; };
+const syncExport = () => {
+  if (exportBox) exportBox.hidden = draw.getAll().features.length === 0;
+};
 map.on("draw.create", syncExport);
 map.on("draw.update", syncExport);
 map.on("draw.delete", syncExport);
@@ -519,6 +584,8 @@ async function exportArea(format, button) {
   }
 }
 
-exportBox.querySelectorAll("button").forEach((b) =>
-  b.addEventListener("click", () => exportArea(b.dataset.format, b))
-);
+if (exportBox) {
+  exportBox.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => exportArea(b.dataset.format, b))
+  );
+}
